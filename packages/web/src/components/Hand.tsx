@@ -1,0 +1,97 @@
+import { useGame, selectCard, selectAction } from "../store/gameStore";
+import { CITIES, MERCHANTS, FARMS } from "@brass/core";
+
+export default function Hand() {
+  const game = useGame((s) => s.game);
+  const mySeat = useGame((s) => s.mySeat);
+  const action = useGame((s) => s.action);
+  const selectedCardId = useGame((s) => s.selectedCardId);
+  const replayIndex = useGame((s) => s.replayIndex);
+
+  const view = replayIndex !== null ? useGame.getState().history[replayIndex] ?? game : game;
+  if (!view || mySeat === null) return null;
+
+  const isMyTurn = view.phase === "playing" && view.turnOrder[view.currentPlayer] === mySeat && replayIndex === null;
+  const player = view.players[mySeat];
+  const wildInHand = player.hand.some((c) => c.type === "wildLocation" || c.type === "wildIndustry");
+
+  return (
+    <div className="flex gap-1.5 overflow-x-auto nice-scroll pb-1 items-end h-[86px]">
+      {player.hand.map((card) => {
+        const selected = selectedCardId === card.id;
+        const clickable = isMyTurn && (action === "build" || action === "network");
+        return (
+          <button
+            key={card.id}
+            onClick={() => {
+              if (!clickable) return;
+              selectCard(selected ? null : card.id);
+            }}
+            className={`relative w-16 h-[76px] shrink-0 rounded-md border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+              selected
+                ? "border-brass-400 bg-brass-500/20 shadow-glow"
+                : clickable
+                ? "border-stone-600 bg-ink-800 hover:border-stone-400 hover:-translate-y-0.5"
+                : "border-stone-700 bg-ink-800/60"
+            }`}
+            title={cardLabel(card)}
+          >
+            <span className="text-lg leading-none">{cardIcon(card)}</span>
+            <span className="text-[9px] font-bold text-stone-200 leading-tight text-center px-0.5">{cardTitle(card)}</span>
+            <span className="text-[8px] text-stone-500 leading-none">{cardSub(card)}</span>
+            {selected && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-brass-400 text-ink-950 text-[10px] font-black flex items-center justify-center">✓</span>}
+          </button>
+        );
+      })}
+      {wildInHand && (
+        <div className="self-center text-[10px] text-amber-300/80 px-1 whitespace-nowrap">⚠ 手中有万能牌时不能侦察</div>
+      )}
+      {player.hand.length === 0 && (
+        <div className="self-center text-xs text-stone-600 px-2">手牌为空{view.deck.length === 0 ? "（牌库已耗尽）" : ""}</div>
+      )}
+    </div>
+  );
+}
+
+function cardIcon(c: { type: string }): string {
+  switch (c.type) {
+    case "location": return "🏙";
+    case "industry": return "🏭";
+    case "wildLocation": return "⭐";
+    case "wildIndustry": return "✨";
+  }
+  return "🃏";
+}
+
+function cardTitle(c: any): string {
+  switch (c.type) {
+    case "location": {
+      const city = CITIES[c.city];
+      return city ? city.nameZh : c.city;
+    }
+    case "industry": {
+      const names: Record<string, string> = { coal: "煤", iron: "铁", cotton: "棉", manufactured: "制", pottery: "陶", brewery: "啤" };
+      return (c.industries ?? []).map((t: string) => names[t] ?? t).join("/");
+    }
+    case "wildLocation": return "万能·地点";
+    case "wildIndustry": return "万能·行业";
+    default: return "";
+  }
+}
+
+function cardSub(c: any): string {
+  switch (c.type) {
+    case "location": {
+      const city = CITIES[c.city];
+      return city ? city.name : c.city;
+    }
+    case "industry": return "行业牌";
+    case "wildLocation": return "任意地点";
+    case "wildIndustry": return "任意行业";
+    default: return "";
+  }
+}
+
+export function cardLabel(c: any): string {
+  return `${cardTitle(c)}（${cardSub(c)}）`;
+}
