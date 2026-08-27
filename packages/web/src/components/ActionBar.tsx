@@ -107,7 +107,7 @@ function hint(a: string): string {
     case "build": return "① 可选：点手牌过滤目标 → ② 点击版图上高亮的城市/槽位";
     case "network": return "点击高亮的线路修建连线（铁路时代可勾选双铁路）";
     case "sell": return "点击版图上高亮的建筑（可多选），再点「确认出售」";
-    case "develop": return "在弹窗中选择 1-2 个行业（消耗铁）";
+    case "develop": return "在弹窗中选择 1-2 个厂（同行业可连升两级），消耗 1-2 铁，并选择弃牌";
     case "loan": return "确认后获得 £30，收入下降 3 级";
     case "scout": return "在弹窗中选择 3 张牌弃掉，换取 2 张万能牌";
     case "pass": return "弃掉 1 张牌，跳过本次行动";

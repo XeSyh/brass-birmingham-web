@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import type {
-  ActionPayload, ActionType, GameState, IndustryType, RoomConfig, RoomInfo, SellPlanEntry,
+  ActionPayload, ActionType, Card, GameState, IndustryType, RoomConfig, RoomInfo, SellPlanEntry,
 } from "@brass/core";
 import {
-  getBuildOptions, getNetworkOptions, getSellTargets, incomeLevelOf,
+  getBuildOptions, getNetworkOptions, getSellTargets, incomeLevelOf, INDUSTRY_NAMES,
 } from "@brass/core";
 import { LocalGameConnection, OnlineGameConnection, type GameConnection } from "../net/connection";
 
@@ -40,13 +40,16 @@ export interface UiState {
   selectTile: (id: string) => void;
   setDoubleRail: (v: boolean) => void;
   clickCity: (id: string) => void;
-  chooseIndustry: (city: string, industry: IndustryType, cardId: string) => void;
+  pickIndustry: (city: string, industry: IndustryType, cardIds: string[]) => void;
   clickRoute: (id: string) => void;
   confirmSell: () => void;
-  confirmSellPlan: (plan: SellPlanEntry[]) => void;
-  confirmDevelop: (types: IndustryType[]) => void;
-  confirmLoan: () => void;
+  confirmSellPlan: (cardId: string, plan: SellPlanEntry[]) => void;
+  confirmDevelop: (cardId: string, types: IndustryType[]) => void;
+  confirmLoan: (cardId: string) => void;
   confirmScout: (ids: string[]) => void;
+  openCardPicker: (title: string, cards: Card[], onPick: (cardId: string) => void) => void;
+  confirmCardPick: (cardId: string) => void;
+  cancelCardPick: () => void;
   closeModal: () => void;
   openReplay: () => void;
   openHelp: () => void;
@@ -56,16 +59,37 @@ export interface UiState {
 }
 
 export type ModalState =
-  | { kind: "industry"; cityId: string; options: { industry: IndustryType; overbuild: boolean; cost: number; cardId: string }[] }
+  | { kind: "industry"; cityId: string; options: { industry: IndustryType; overbuild: boolean; cost: number; cardIds: string[] }[] }
   | { kind: "develop" }
   | { kind: "loan" }
   | { kind: "scout" }
   | { kind: "score" }
   | { kind: "replay" }
   | { kind: "help" }
-  | { kind: "sell"; plan: SellPlanEntry[] };
+  | { kind: "sell"; plan: SellPlanEntry[] }
+  | { kind: "pickCard"; title: string; cards: Card[] };
 
 let toastSeq = 1;
+
+/** callback awaiting a card choice (used by openCardPicker) */
+let pendingPick: ((cardId: string) => void) | null = null;
+
+export function openCardPicker(title: string, cards: Card[], onPick: (cardId: string) => void) {
+  pendingPick = onPick;
+  useGame.setState({ modal: { kind: "pickCard", title, cards } });
+}
+
+export function confirmCardPick(cardId: string) {
+  const cb = pendingPick;
+  pendingPick = null;
+  useGame.setState({ modal: null });
+  if (cb) cb(cardId);
+}
+
+export function cancelCardPick() {
+  pendingPick = null;
+  useGame.setState({ modal: null });
+}
 
 export const useGame = create<UiState>((set, get) => ({
   screen: "lobby",
@@ -93,13 +117,16 @@ export const useGame = create<UiState>((set, get) => ({
   selectTile,
   setDoubleRail,
   clickCity,
-  chooseIndustry,
+  pickIndustry,
   clickRoute,
   confirmSell,
   confirmSellPlan,
   confirmDevelop,
   confirmLoan,
   confirmScout,
+  openCardPicker,
+  confirmCardPick,
+  cancelCardPick,
   closeModal,
   openReplay,
   openHelp,
@@ -266,23 +293,75 @@ export async function clickCity(cityId: string) {
   let options = getBuildOptions(s.game, seat).filter((o) => o.cityId === cityId);
   if (s.selectedCardId) options = options.filter((o) => o.cardId === s.selectedCardId);
   if (options.length === 0) return;
-  if (options.length === 1) {
-    await doAction({ type: "build", cardId: options[0].cardId, cityId, industry: options[0].industry });
+  // group options by industry (each with its possible cards)
+  const byIndustry = new Map<IndustryType, typeof options>();
+  for (const o of options) {
+    const list = byIndustry.get(o.industry) ?? [];
+    list.push(o);
+    byIndustry.set(o.industry, list);
+  }
+  if (byIndustry.size === 1) {
+    const [industry, opts] = [...byIndustry.entries()][0];
+    await pickCardForOptions(`建造 ${INDUSTRY_NAMES[industry].zh}：选择要打出的牌`, opts, (o) =>
+      doAction({ type: "build", cardId: o.cardId, cityId, industry: o.industry }),
+    );
     return;
   }
-  // multiple industries possible -> picker
+  // multiple industries possible -> industry picker
   useGame.setState({
     modal: {
       kind: "industry",
       cityId,
-      options: options.map((o) => ({ industry: o.industry, overbuild: o.overbuild, cost: o.cost, cardId: o.cardId })),
+      options: [...byIndustry.entries()].map(([industry, opts]) => ({
+        industry,
+        overbuild: opts.some((o) => o.overbuild),
+        cost: opts[0].cost,
+        cardIds: opts.map((o) => o.cardId),
+      })),
     },
   });
 }
 
-export async function chooseIndustry(cityId: string, industry: IndustryType, cardId: string) {
+export function pickIndustry(cityId: string, industry: IndustryType, cardIds: string[]) {
   useGame.setState({ modal: null });
-  await doAction({ type: "build", cardId, cityId, industry });
+  const s = useGame.getState();
+  if (!s.game) return;
+  const seat = s.mySeat ?? 0;
+  const hand = s.game.players[seat].hand;
+  const cards = hand.filter((c) => cardIds.includes(c.id));
+  if (cards.length <= 1) {
+    void doAction({ type: "build", cardId: cardIds[0], cityId, industry });
+    return;
+  }
+  openCardPicker(`建造 ${INDUSTRY_NAMES[industry].zh}：选择要打出的牌`, cards, (cardId) => {
+    void doAction({ type: "build", cardId, cityId, industry });
+  });
+}
+
+/** Execute an action option; when several cards can pay for it, let the player choose. */
+async function pickCardForOptions<T extends { cardId: string }>(
+  title: string,
+  opts: T[],
+  run: (opt: T) => Promise<void>,
+) {
+  if (opts.length === 0) return;
+  const distinct = [...new Set(opts.map((o) => o.cardId))];
+  if (distinct.length <= 1) {
+    await run(opts[0]);
+    return;
+  }
+  const s = useGame.getState();
+  const seat = s.mySeat ?? 0;
+  const hand = s.game?.players[seat].hand ?? [];
+  const cards = hand.filter((c) => distinct.includes(c.id));
+  if (cards.length <= 1) {
+    await run(opts[0]);
+    return;
+  }
+  openCardPicker(title, cards, (cardId) => {
+    const opt = opts.find((o) => o.cardId === cardId) ?? opts[0];
+    void run(opt);
+  });
 }
 
 export async function clickRoute(routeId: string) {
@@ -305,15 +384,21 @@ export async function clickRoute(routeId: string) {
     // find an option that pairs these two routes
     const paired = options.find((o) => o.secondRouteId === plan[0]) ?? getNetworkOptions(s.game, seat).find((o) => o.secondRouteId === routeId && o.routeId === plan[0]);
     if (paired) {
-      await doAction({ type: "network", cardId: paired.cardId, routeId: paired.routeId, secondRouteId: paired.secondRouteId });
+      await pickCardForOptions("双铁路：选择要打出的牌", [paired], (o) =>
+        doAction({ type: "network", cardId: o.cardId, routeId: o.routeId, secondRouteId: o.secondRouteId }),
+      );
     } else {
       toast("这两条线路不能组成双铁路", "error");
     }
     return;
   }
 
-  const opt = options.find((o) => !o.secondRouteId) ?? options[0];
-  await doAction({ type: "network", cardId: opt.cardId, routeId, ...(opt.secondRouteId ? { secondRouteId: opt.secondRouteId } : {}) });
+  const opts = options.filter((o) => !o.secondRouteId);
+  if (opts.length > 0) {
+    await pickCardForOptions("网络：选择要打出的牌", opts, (o) =>
+      doAction({ type: "network", cardId: o.cardId, routeId }),
+    );
+  }
 }
 
 export function confirmSell() {
@@ -335,40 +420,25 @@ export function confirmSell() {
   useGame.setState({ modal: { kind: "sell", plan } });
 }
 
-export async function confirmSellPlan(plan: SellPlanEntry[]) {
+export async function confirmSellPlan(cardId: string, plan: SellPlanEntry[]) {
   useGame.setState({ modal: null });
   const s = useGame.getState();
   if (!s.game) return;
-  const seat = s.mySeat ?? 0;
-  const card = s.game.players[seat].hand[0];
-  if (!card) {
-    toast("没有可弃的牌", "error");
-    return;
-  }
-  await doAction({ type: "sell", cardId: card.id, plan });
+  await doAction({ type: "sell", cardId, plan });
 }
 
-export async function confirmDevelop(industries: IndustryType[]) {
+export async function confirmDevelop(cardId: string, industries: IndustryType[]) {
   useGame.setState({ modal: null });
   const s = useGame.getState();
   if (!s.game) return;
-  const seat = s.mySeat ?? 0;
-  const card = s.game.players[seat].hand[0];
-  if (!card) {
-    toast("没有可弃的牌", "error");
-    return;
-  }
-  await doAction({ type: "develop", cardId: card.id, industries });
+  await doAction({ type: "develop", cardId, industries });
 }
 
-export async function confirmLoan() {
+export async function confirmLoan(cardId: string) {
   useGame.setState({ modal: null });
   const s = useGame.getState();
   if (!s.game) return;
-  const seat = s.mySeat ?? 0;
-  const card = s.game.players[seat].hand[0];
-  if (!card) return;
-  await doAction({ type: "loan", cardId: card.id });
+  await doAction({ type: "loan", cardId });
 }
 
 export async function confirmScout(cardIds: string[]) {
@@ -384,12 +454,14 @@ async function doPass() {
   const s = useGame.getState();
   if (!s.game) return;
   const seat = s.mySeat ?? 0;
-  const card = s.game.players[seat].hand[0];
-  if (!card) {
+  const hand = s.game.players[seat].hand;
+  if (hand.length === 0) {
     toast("没有可弃的牌，无法跳过", "error");
     return;
   }
-  await doAction({ type: "pass", cardId: card.id });
+  openCardPicker("跳过需弃 1 张牌（不执行任何操作）", hand, (cardId) => {
+    void doAction({ type: "pass", cardId });
+  });
 }
 
 async function doAction(payload: ActionPayload) {

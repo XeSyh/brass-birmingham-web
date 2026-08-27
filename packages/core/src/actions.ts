@@ -635,11 +635,15 @@ export function resolveDevelop(state: GameState, playerId: number, payload: Extr
   discardCard(state, playerId, cardId);
   pay(state, playerId, res.money);
   executeResourcePlan(state, playerId, res);
+  const removed: string[] = [];
   for (const r of toRemove) {
     const tile = nextUnusedTile(player, r.type);
-    if (tile) tile.used = true;
+    if (tile) {
+      tile.used = true;
+      removed.push(`${INDUSTRY_NAMES[r.type].zh} L${tile.def.level}`);
+    }
   }
-  const names = toRemove.map((r) => `${INDUSTRY_NAMES[r.type].zh} L${r.level}`).join("、");
+  const names = removed.join("、");
   log(state, playerId, "develop", `打出【${cardLabelZh(card)}】 开发：移除 ${names}（耗铁 ${industries.length}）`);
   return { ok: true, log: `开发 ${names}` };
 }
