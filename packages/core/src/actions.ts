@@ -33,6 +33,20 @@ function hasWild(player: PlayerState): boolean {
   return player.hand.some((c) => c.type === "wildLocation" || c.type === "wildIndustry");
 }
 
+/** Short Chinese label of a card, e.g. 【地点·伯明翰】 or 【行业·煤】. */
+export function cardLabelZh(card: Card): string {
+  switch (card.type) {
+    case "location": {
+      const c = CITIES[card.city ?? ""];
+      return `地点·${c ? c.nameZh : card.city}`;
+    }
+    case "industry":
+      return `行业·${(card.industries ?? []).map((t) => INDUSTRY_NAMES[t].zh).join("+")}`;
+    case "wildLocation": return "万能·地点";
+    case "wildIndustry": return "万能·行业";
+  }
+}
+
 function slotAllows(cityId: string, slotIndex: number, industry: IndustryType): boolean {
   const city = CITIES[cityId];
   return !!city && city.slots[slotIndex]?.includes(industry) === true;
@@ -396,7 +410,7 @@ export function resolveBuild(state: GameState, playerId: number, payload: Extrac
     let cubes = def.cubes;
     if (industry === "coal" && !merchantConnected(state, cityId)) {
       placed.cubes = cubes;
-      log(state, playerId, "build", `${tileName(placed)} 建成（未连接市场，${cubes} 个煤留在牌上）`);
+      log(state, playerId, "build", `打出【${cardLabelZh(card)}】 ${tileName(placed)} 建成于 ${locationNameZh(cityId)}（未连接市场，${cubes} 个煤留在牌上）`);
     } else {
       for (let i = market.slots.length - 1; i >= 0 && cubes > 0; i--) {
         if (market.slots[i].qty === 0) {
@@ -407,17 +421,17 @@ export function resolveBuild(state: GameState, playerId: number, payload: Extrac
       }
       placed.cubes = cubes;
       if (cubes > 0) {
-        log(state, playerId, "build", `${tileName(placed)} 建成（${def.cubes - cubes} 个售出，${cubes} 个留在牌上）`);
+        log(state, playerId, "build", `打出【${cardLabelZh(card)}】 ${tileName(placed)} 建成于 ${locationNameZh(cityId)}（${def.cubes - cubes} 个产出售出，${cubes} 个留在牌上）`);
       } else {
         flipTile(state, placed);
-        log(state, playerId, "build", `${tileName(placed)} 建成并翻面（产出全部售出）`);
+        log(state, playerId, "build", `打出【${cardLabelZh(card)}】 ${tileName(placed)} 建成于 ${locationNameZh(cityId)} 并立即翻面（产出全部售出）`);
       }
     }
   } else if (industry === "brewery") {
     placed.cubes = state.era === "canal" ? 1 : 2;
-    log(state, playerId, "build", `${tileName(placed)} 建成（放置 ${placed.cubes} 桶啤酒）`);
+    log(state, playerId, "build", `打出【${cardLabelZh(card)}】 ${tileName(placed)} 建成于 ${locationNameZh(cityId)}（放置 ${placed.cubes} 桶啤酒）`);
   } else {
-    log(state, playerId, "build", `${tileName(placed)} 建成于 ${locationNameZh(cityId)}`);
+    log(state, playerId, "build", `打出【${cardLabelZh(card)}】 ${tileName(placed)} 建成于 ${locationNameZh(cityId)}`);
   }
   return { ok: true, log: `建造 ${tileName(placed)} @ ${locationName(cityId)}` };
 }
@@ -525,7 +539,7 @@ export function resolveNetwork(state: GameState, playerId: number, payload: Extr
     pay(state, playerId, cost);
     route1.canal = { owner: playerId, era: "canal" };
     player.linksLeft--;
-    log(state, playerId, "network", `建造运河 ${locationName(conn1.a)}—${locationName(conn1.b)}`);
+    log(state, playerId, "network", `打出【${cardLabelZh(card)}】 建造运河 ${locationName(conn1.a)}—${locationName(conn1.b)}`);
     return { ok: true, log: `运河 ${locationName(conn1.a)}—${locationName(conn1.b)}` };
   }
 
@@ -556,7 +570,7 @@ export function resolveNetwork(state: GameState, playerId: number, payload: Extr
     route1.rail = { owner: playerId, era: "rail" };
     route2.rail = { owner: playerId, era: "rail" };
     player.linksLeft -= 2;
-    log(state, playerId, "network", `建造双铁路 ${locationName(conn1.a)}—${locationName(conn1.b)} 与 ${locationName(conn2.a)}—${locationName(conn2.b)}（耗 1 啤酒）`);
+    log(state, playerId, "network", `打出【${cardLabelZh(card)}】 建造双铁路 ${locationName(conn1.a)}—${locationName(conn1.b)} 与 ${locationName(conn2.a)}—${locationName(conn2.b)}（耗 1 啤酒）`);
     return { ok: true, log: "双铁路建成" };
   }
 
@@ -569,7 +583,7 @@ export function resolveNetwork(state: GameState, playerId: number, payload: Extr
   executeResourcePlan(state, playerId, res);
   route1.rail = { owner: playerId, era: "rail" };
   player.linksLeft--;
-  log(state, playerId, "network", `建造铁路 ${locationName(conn1.a)}—${locationName(conn1.b)}`);
+  log(state, playerId, "network", `打出【${cardLabelZh(card)}】 建造铁路 ${locationName(conn1.a)}—${locationName(conn1.b)}`);
   return { ok: true, log: `铁路 ${locationName(conn1.a)}—${locationName(conn1.b)}` };
 }
 
@@ -626,7 +640,7 @@ export function resolveDevelop(state: GameState, playerId: number, payload: Extr
     if (tile) tile.used = true;
   }
   const names = toRemove.map((r) => `${INDUSTRY_NAMES[r.type].zh} L${r.level}`).join("、");
-  log(state, playerId, "develop", `开发：移除 ${names}（耗铁 ${industries.length}）`);
+  log(state, playerId, "develop", `打出【${cardLabelZh(card)}】 开发：移除 ${names}（耗铁 ${industries.length}）`);
   return { ok: true, log: `开发 ${names}` };
 }
 
@@ -741,7 +755,7 @@ export function resolveSell(state: GameState, playerId: number, payload: Extract
     flipTile(state, v.tile);
     soldNames.push(`${tileName(v.tile)}${bonusNote ? "（" + bonusNote + "）" : ""}`);
   }
-  log(state, playerId, "sell", `出售：${soldNames.join("、")}`);
+  log(state, playerId, "sell", `打出【${cardLabelZh(card)}】 出售：${soldNames.join("、")}`);
   return { ok: true, log: soldNames.join("、") };
 }
 
@@ -784,7 +798,7 @@ export function resolveLoan(state: GameState, playerId: number, payload: Extract
   discardCard(state, playerId, payload.cardId);
   player.money += LOAN_AMOUNT;
   player.incomeSpace = newSpace;
-  log(state, playerId, "loan", `贷款 £${LOAN_AMOUNT}，收入降至 ${incomeLevelOf(player.incomeSpace)}`);
+  log(state, playerId, "loan", `打出【${cardLabelZh(card)}】 贷款 £${LOAN_AMOUNT}，收入降至 ${incomeLevelOf(player.incomeSpace)}`);
   return { ok: true, log: "贷款 £30" };
 }
 
@@ -805,7 +819,7 @@ export function resolveScout(state: GameState, playerId: number, payload: Extrac
   const wl = state.wildLocationPile.pop()!;
   const wi = state.wildIndustryPile.pop()!;
   player.hand.push(wl, wi);
-  log(state, playerId, "scout", "侦察：获得万能地点牌 + 万能行业牌");
+  log(state, playerId, "scout", `打出【${cardLabelZh(card)}】+2 张牌 侦察：获得万能地点牌 + 万能行业牌`);
   return { ok: true, log: "侦察获得 2 张万能牌" };
 }
 
@@ -814,7 +828,7 @@ export function resolvePass(state: GameState, playerId: number, payload: Extract
   const card = player.hand.find((c) => c.id === payload.cardId);
   if (!card) return fail("手中没有这张牌");
   discardCard(state, playerId, payload.cardId);
-  log(state, playerId, "pass", "跳过行动");
+  log(state, playerId, "pass", `打出【${cardLabelZh(card)}】 跳过行动`);
   return { ok: true, log: "跳过" };
 }
 
