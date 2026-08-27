@@ -224,8 +224,23 @@ export default function Board() {
                         <text x={sx + 12} y={sy - 18} textAnchor="middle" fontSize="9" fontWeight="bold" fill="#e5e7eb">
                           {tile.flipped ? "✓已售" : `L${tile.level}`}
                         </text>
+                        {/* remaining cubes/barrels on the tile — same token style as the markets */}
                         {tile.cubes > 0 && (
-                          <text x={sx - 13} y={sy + 13} fontSize="9" fill="#fff" fontWeight="bold">{"●".repeat(Math.min(tile.cubes, 4))}</text>
+                          <g>
+                            {Array.from({ length: Math.min(tile.cubes, 6) }).map((_, k) => (
+                              <rect
+                                key={k}
+                                x={sx - 13 + (k % 2) * 7.5}
+                                y={sy + 8.5 - Math.floor(k / 2) * 7.5}
+                                width="6.5"
+                                height="6.5"
+                                rx="1.2"
+                                fill={cubeFill(tile.type)}
+                                stroke={cubeStroke(tile.type)}
+                                strokeWidth="1"
+                              />
+                            ))}
+                          </g>
                         )}
                       </g>
                     ) : (
@@ -378,7 +393,28 @@ function slotBg(types: IndustryType[]): string {
 }
 
 function tileLabel(tile: { type: IndustryType; level: number; owner: number; flipped: boolean; cubes: number }, view: GameState): string {
-  return `${INDUSTRY_NAMES[tile.type].zh} L${tile.level} · ${view.players[tile.owner]?.name ?? tile.owner} · ${tile.flipped ? "已翻面" : "未翻面"}${tile.cubes > 0 ? ` · 资源×${tile.cubes}` : ""}`;
+  const cubeName = tile.type === "coal" ? "煤" : tile.type === "iron" ? "铁" : "啤酒";
+  return `${INDUSTRY_NAMES[tile.type].zh} L${tile.level} · ${view.players[tile.owner]?.name ?? tile.owner} · ${tile.flipped ? "已翻面" : "未翻面"}${tile.cubes > 0 ? ` · 未售${cubeName}×${tile.cubes}` : ""}`;
+}
+
+/** Cube token colors — identical to the market panel tokens:
+ *  coal = gray cube, iron = orange cube, beer = amber barrel. */
+function cubeFill(type: IndustryType): string {
+  switch (type) {
+    case "coal": return "#44403c";     // stone-700 (market coal cube)
+    case "iron": return "#7c2d12";     // orange-900 (market iron cube)
+    case "brewery": return "#d97706";  // amber-600 (beer barrel)
+    default: return "#57534e";
+  }
+}
+
+function cubeStroke(type: IndustryType): string {
+  switch (type) {
+    case "coal": return "#78716c";     // stone-500
+    case "iron": return "#ea580c";     // orange-600
+    case "brewery": return "#78350f";  // amber-900
+    default: return "#78716c";
+  }
 }
 
 function bonusText(m: (typeof MERCHANTS)[string]): string {
