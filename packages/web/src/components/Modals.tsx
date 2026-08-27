@@ -3,9 +3,9 @@ import { useGame } from "../store/gameStore";
 import type { IndustryType } from "@brass/core";
 import {
   getDevelopableTypes, getSellTargets, incomeLevelOf, INDUSTRY_NAMES, loanNewSpace,
-  CITIES, REGION_COLORS,
+  CITIES, REGION_COLORS, INDUSTRY_COLORS,
 } from "@brass/core";
-import { regionFor } from "./Hand";
+import { regionFor, cardIndustries } from "./Hand";
 
 export function Modals() {
   const modal = useGame((s) => s.modal);
@@ -181,6 +181,12 @@ function ScoutModal({ onConfirm, onCancel }: { onConfirm: (ids: string[]) => voi
       <div className="grid grid-cols-3 gap-2 mb-4 max-h-64 overflow-y-auto nice-scroll">
         {player.hand.map((c) => {
           const region = regionFor(c);
+          const inds = cardIndustries(c);
+          const strip = region
+            ? { colors: [region.fill] }
+            : inds
+            ? { colors: inds.map((t) => INDUSTRY_COLORS[t]) }
+            : null;
           return (
             <button
               key={c.id}
@@ -190,11 +196,15 @@ function ScoutModal({ onConfirm, onCancel }: { onConfirm: (ids: string[]) => voi
                 "relative rounded-md px-2 py-2 border text-xs overflow-hidden",
               ].join(" ")}
             >
-              {region && (
-                <span className="absolute top-0 left-0 right-0 h-1.5" style={{ background: region.fill }} />
+              {strip && (
+                <span className="absolute top-0 left-0 right-0 h-1.5 flex">
+                  {strip.colors.map((col, i) => (
+                    <span key={i} className="h-full" style={{ background: col, width: `${100 / strip.colors.length}%` }} />
+                  ))}
+                </span>
               )}
-              <div className="text-base">{c.type === "location" ? "🏙" : c.type === "industry" ? "🏭" : "⭐"}</div>
-              <div className="font-bold mt-1" style={region ? { color: region.fill } : undefined}>{cardTitle(c)}</div>
+              <div className="text-base">{cardIcon2(c)}</div>
+              <div className="font-bold mt-1" style={region ? { color: region.fill } : inds ? { color: INDUSTRY_COLORS[inds[0]] } : undefined}>{cardTitle(c)}</div>
               <div className="text-stone-500">{cardSub(c)}</div>
             </button>
           );
@@ -218,6 +228,17 @@ function cardTitle(c: any): string {
   if (c.type === "location") return CITIES[c.city]?.nameZh ?? c.city ?? "";
   if (c.type === "industry") return (c.industries ?? []).map((t: string) => INDUSTRY_NAMES[t as IndustryType]?.zh ?? t).join("+");
   return c.type === "wildLocation" ? "万能·地点" : "万能·行业";
+}
+
+const SCOUT_ICONS: Record<string, string> = { coal: "⛏", iron: "⚙", cotton: "🧵", manufactured: "📦", pottery: "🏺", brewery: "🍺" };
+
+function cardIcon2(c: any): string {
+  if (c.type === "location") return "🏙";
+  if (c.type === "industry") {
+    const inds = cardIndustries(c) ?? [];
+    return inds.length ? inds.map((t) => SCOUT_ICONS[t] ?? "🏭").join("") : "🏭";
+  }
+  return c.type === "wildLocation" ? "⭐" : "✨";
 }
 function cardSub(c: any): string {
   if (c.type === "location") return "地点牌";

@@ -1,5 +1,9 @@
 import { useGame, selectCard, selectAction } from "../store/gameStore";
-import { CITIES, MERCHANTS, FARMS, REGION_COLORS } from "@brass/core";
+import { CITIES, MERCHANTS, FARMS, REGION_COLORS, INDUSTRY_COLORS, type IndustryType } from "@brass/core";
+
+const INDUSTRY_CARD_ICONS: Record<string, string> = {
+  coal: "⛏", iron: "⚙", cotton: "🧵", manufactured: "📦", pottery: "🏺", brewery: "🍺",
+};
 
 export default function Hand() {
   const game = useGame((s) => s.game);
@@ -21,6 +25,12 @@ export default function Hand() {
         const selected = selectedCardId === card.id;
         const clickable = isMyTurn && (action === "build" || action === "network");
         const region = regionFor(card);
+        const inds = cardIndustries(card);
+        const strip = region
+          ? { colors: [region.fill], border: region.border }
+          : inds
+          ? { colors: inds.map((t) => INDUSTRY_COLORS[t]), border: "#3a3f4a" }
+          : null;
         return (
           <button
             key={card.id}
@@ -37,17 +47,19 @@ export default function Hand() {
             }`}
             title={cardLabel(card)}
           >
-            {/* region color strip (location cards) */}
-            {region && (
-              <span
-                className="absolute top-0 left-0 right-0 h-2.5"
-                style={{ background: region.fill, borderBottom: `1px solid ${region.border}` }}
-              />
+            {/* colored top strip: region color for location cards, industry
+                color(s) for industry cards */}
+            {strip && (
+              <span className="absolute top-0 left-0 right-0 h-2.5 flex" style={{ borderBottom: `1px solid ${strip.border}` }}>
+                {strip.colors.map((c, i) => (
+                  <span key={i} className="h-full" style={{ background: c, width: `${100 / strip.colors.length}%` }} />
+                ))}
+              </span>
             )}
             <span className="text-lg leading-none mt-1">{cardIcon(card)}</span>
             <span
               className="text-[9px] font-bold leading-tight text-center px-0.5"
-              style={region ? { color: region.fill } : undefined}
+              style={region ? { color: region.fill } : inds ? { color: INDUSTRY_COLORS[inds[0]] } : undefined}
             >
               {cardTitle(card)}
             </span>
@@ -66,14 +78,24 @@ export default function Hand() {
   );
 }
 
-function cardIcon(c: { type: string }): string {
+function cardIcon(c: any): string {
   switch (c.type) {
     case "location": return "🏙";
-    case "industry": return "🏭";
+    case "industry": {
+      const inds = cardIndustries(c) ?? [];
+      if (inds.length === 0) return "🏭";
+      return inds.map((t) => INDUSTRY_CARD_ICONS[t] ?? "🏭").join("");
+    }
     case "wildLocation": return "⭐";
     case "wildIndustry": return "✨";
+    default: return "🃏";
   }
-  return "🃏";
+}
+
+/** Industry types of an industry card (single or dual), or null. */
+export function cardIndustries(c: any): IndustryType[] | null {
+  if (c.type !== "industry" || !c.industries || c.industries.length === 0) return null;
+  return c.industries as IndustryType[];
 }
 
 function cardTitle(c: any): string {
