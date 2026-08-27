@@ -7,6 +7,8 @@
     "packages/*"
   ],
   "scripts": {
+    "predev": "npm run build -w @brass/core",
+    "prestart": "npm run build",
     "build": "npm run build -w @brass/core && npm run build -w @brass/server && npm run build -w @brass/web",
     "build:core": "npm run build -w @brass/core",
     "build:server": "npm run build -w @brass/server",
