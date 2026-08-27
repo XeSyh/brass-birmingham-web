@@ -32,7 +32,7 @@ npm run dev          # 同时启动 server(:3001) 与 vite dev(:5173)
 其他命令：
 
 ```bash
-npm test             # 运行核心规则引擎测试（31 个用例，含 2/3/4 人 AI 完整对局模拟）
+npm test             # 运行核心规则引擎测试（45 个用例，含数据完整性校验与 2/3/4 人 AI 完整对局模拟）
 npm run test:watch   # 监听模式
 npm run build:core   # 仅构建规则引擎
 npm run build:web    # 仅构建前端
@@ -79,7 +79,7 @@ auto_BB/
 └── data/                        # 运行时生成：房间持久化
 ```
 
-详细设计见 [DESIGN.md](./DESIGN.md)。
+详细设计见 [DESIGN.md](./DESIGN.md)；完整规则数据（城市/连线/槽位/市场/牌库/回合流程/收入与 VP 结算）见 [RULES.md](./RULES.md)。
 
 ## 验收对照
 
