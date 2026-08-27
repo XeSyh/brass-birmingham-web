@@ -1,5 +1,5 @@
 import { useGame, selectCard, selectAction } from "../store/gameStore";
-import { CITIES, MERCHANTS, FARMS } from "@brass/core";
+import { CITIES, MERCHANTS, FARMS, REGION_COLORS } from "@brass/core";
 
 export default function Hand() {
   const game = useGame((s) => s.game);
@@ -20,6 +20,7 @@ export default function Hand() {
       {player.hand.map((card) => {
         const selected = selectedCardId === card.id;
         const clickable = isMyTurn && (action === "build" || action === "network");
+        const region = regionFor(card);
         return (
           <button
             key={card.id}
@@ -27,7 +28,7 @@ export default function Hand() {
               if (!clickable) return;
               selectCard(selected ? null : card.id);
             }}
-            className={`relative w-16 h-[76px] shrink-0 rounded-md border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+            className={`relative w-16 h-[76px] shrink-0 rounded-md border-2 overflow-hidden flex flex-col items-center justify-center gap-0.5 transition-all ${
               selected
                 ? "border-brass-400 bg-brass-500/20 shadow-glow"
                 : clickable
@@ -36,10 +37,22 @@ export default function Hand() {
             }`}
             title={cardLabel(card)}
           >
-            <span className="text-lg leading-none">{cardIcon(card)}</span>
-            <span className="text-[9px] font-bold text-stone-200 leading-tight text-center px-0.5">{cardTitle(card)}</span>
+            {/* region color strip (location cards) */}
+            {region && (
+              <span
+                className="absolute top-0 left-0 right-0 h-2.5"
+                style={{ background: region.fill, borderBottom: `1px solid ${region.border}` }}
+              />
+            )}
+            <span className="text-lg leading-none mt-1">{cardIcon(card)}</span>
+            <span
+              className="text-[9px] font-bold leading-tight text-center px-0.5"
+              style={region ? { color: region.fill } : undefined}
+            >
+              {cardTitle(card)}
+            </span>
             <span className="text-[8px] text-stone-500 leading-none">{cardSub(card)}</span>
-            {selected && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-brass-400 text-ink-950 text-[10px] font-black flex items-center justify-center">✓</span>}
+            {selected && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-brass-400 text-ink-950 text-[10px] font-black flex items-center justify-center z-10">✓</span>}
           </button>
         );
       })}
@@ -83,13 +96,23 @@ function cardSub(c: any): string {
   switch (c.type) {
     case "location": {
       const city = CITIES[c.city];
-      return city ? city.name : c.city;
+      if (!city) return c.city;
+      const region = REGION_COLORS[city.region];
+      return region ? region.label : city.name;
     }
     case "industry": return "行业牌";
     case "wildLocation": return "任意地点";
     case "wildIndustry": return "任意行业";
     default: return "";
   }
+}
+
+/** Region color of a location card (matches the board), or null. */
+export function regionFor(c: any): { fill: string; border: string; label: string } | null {
+  if (c.type !== "location") return null;
+  const city = CITIES[c.city];
+  if (!city) return null;
+  return REGION_COLORS[city.region] ?? null;
 }
 
 export function cardLabel(c: any): string {

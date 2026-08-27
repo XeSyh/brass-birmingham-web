@@ -3,7 +3,9 @@ import { useGame } from "../store/gameStore";
 import type { IndustryType } from "@brass/core";
 import {
   getDevelopableTypes, getSellTargets, incomeLevelOf, INDUSTRY_NAMES, loanNewSpace,
+  CITIES, REGION_COLORS,
 } from "@brass/core";
+import { regionFor } from "./Hand";
 
 export function Modals() {
   const modal = useGame((s) => s.modal);
@@ -177,20 +179,26 @@ function ScoutModal({ onConfirm, onCancel }: { onConfirm: (ids: string[]) => voi
       <h3 className="font-display text-xl font-bold text-brass-200 mb-1">🔍 侦察</h3>
       <p className="text-xs text-stone-400 mb-3">弃 3 张手牌，获得 1 张万能地点牌 + 1 张万能行业牌（手中有万能牌时不可侦察）。</p>
       <div className="grid grid-cols-3 gap-2 mb-4 max-h-64 overflow-y-auto nice-scroll">
-        {player.hand.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => toggle(c.id)}
-            className={[
-              selected.includes(c.id) ? "border-brass-400 bg-brass-500/20" : "border-stone-700 bg-ink-800",
-              "rounded-md px-2 py-2 border text-xs",
-            ].join(" ")}
-          >
-            <div className="text-base">{c.type === "location" ? "🏙" : c.type === "industry" ? "🏭" : "⭐"}</div>
-            <div className="font-bold mt-1">{cardTitle(c)}</div>
-            <div className="text-stone-500">{cardSub(c)}</div>
-          </button>
-        ))}
+        {player.hand.map((c) => {
+          const region = regionFor(c);
+          return (
+            <button
+              key={c.id}
+              onClick={() => toggle(c.id)}
+              className={[
+                selected.includes(c.id) ? "border-brass-400 bg-brass-500/20" : "border-stone-700 bg-ink-800",
+                "relative rounded-md px-2 py-2 border text-xs overflow-hidden",
+              ].join(" ")}
+            >
+              {region && (
+                <span className="absolute top-0 left-0 right-0 h-1.5" style={{ background: region.fill }} />
+              )}
+              <div className="text-base">{c.type === "location" ? "🏙" : c.type === "industry" ? "🏭" : "⭐"}</div>
+              <div className="font-bold mt-1" style={region ? { color: region.fill } : undefined}>{cardTitle(c)}</div>
+              <div className="text-stone-500">{cardSub(c)}</div>
+            </button>
+          );
+        })}
       </div>
       <div className="flex gap-2 justify-end">
         <button onClick={onCancel} className="px-4 py-2 rounded bg-stone-700 hover:bg-stone-600">取消</button>
@@ -207,8 +215,8 @@ function ScoutModal({ onConfirm, onCancel }: { onConfirm: (ids: string[]) => voi
 }
 
 function cardTitle(c: any): string {
-  if (c.type === "location") return c.city ?? "";
-  if (c.type === "industry") return (c.industries ?? []).join("+");
+  if (c.type === "location") return CITIES[c.city]?.nameZh ?? c.city ?? "";
+  if (c.type === "industry") return (c.industries ?? []).map((t: string) => INDUSTRY_NAMES[t as IndustryType]?.zh ?? t).join("+");
   return c.type === "wildLocation" ? "万能·地点" : "万能·行业";
 }
 function cardSub(c: any): string {
